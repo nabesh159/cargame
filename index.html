@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>絵文字ドライブゲーム</title>
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+        background-color: #222;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        touch-action: none; 
+        overflow: hidden;
+        font-family: 'Segoe UI', "Hiragino Sans", "Meiryo", sans-serif;
+    }
+    #gameContainer {
+        position: relative;
+    }
+    canvas {
+        background-color: #555;
+        box-shadow: 0 0 15px rgba(0,0,0,0.8);
+        max-width: 100%;
+        max-height: 100vh;
+        display: block;
+    }
+    /* 「仕事に戻る」ボタンのスタイル */
+    #backToWorkBtn {
+        display: none; /* 初期状態は非表示 */
+        position: absolute;
+        top: 65%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        padding: 12px 24px;
+        background-color: #28a745;
+        color: white;
+        text-decoration: none;
+        font-weight: bold;
+        border-radius: 30px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        transition: background-color 0.2s;
+        white-space: nowrap;
+        z-index: 10;
+    }
+    #backToWorkBtn:hover {
+        background-color: #218838;
+    }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas" width="320" height="480"></canvas>
+    <a id="backToWorkBtn" href="https://sites.google.com/divergence.co.jp/divergenceteam/%E3%83%9B%E3%83%BC%E3%83%A0">
+        さっさと仕事に戻る 🏃‍♂️
+    </a>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const backToWorkBtn = document.getElementById('backToWorkBtn');
+
+let gameState = 'start'; 
+let score = 0;
+let frameCount = 0;
+let gameSpeed = 3;
+
+const player = {
+    x: canvas.width / 2,
+    y: canvas.height - 60,
+    size: 40,
+    speed: 5,
+    vx: 0,
+    emoji: '🚗'
+};
+
+let enemies = [];
+const enemyEmojis = ['    ', '🚙', '🚌', '🚓', '🚚', '🚧'];
+
+const keys = { left: false, right: false };
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') keys.left = true;
+    if (e.key === 'ArrowRight') keys.right = true;
+});
+window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft') keys.left = false;
+    if (e.key === 'ArrowRight') keys.right = false;
+});
+
+function handleInputStart(x) {
+    if (gameState === 'start' || gameState === 'gameover') {
+        // ボタンをクリックした時はゲームリセットを走らせない（リンクを優先）
+        resetGame();
+        return;
+    }
+    if (x < canvas.width / 2) {
+        keys.left = true;
+    } else {
+        keys.right = true;
+    }
+}
+
+function handleInputEnd() {
+    keys.left = false;
+    keys.right = false;
+}
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const touchX = (e.touches[0].clientX - rect.left) * scaleX;
+    handleInputStart(touchX);
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    handleInputEnd();
+}, { passive: false });
+
+canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const clickX = (e.clientX - rect.left) * scaleX;
+    handleInputStart(clickX);
+});
+canvas.addEventListener('mouseup', handleInputEnd);
+
+function resetGame() {
+    gameState = 'playing';
+    score = 0;
+    frameCount = 0;
+    gameSpeed = 3;
+    player.x = canvas.width / 2;
+    enemies = [];
+    keys.left = false;
+    keys.right = false;
+    backToWorkBtn.style.display = 'none'; // ボタンを隠す
+}
+
+function update() {
+    if (gameState !== 'playing') return;
+
+    frameCount++;
+    score += 1;
+
+    if (frameCount % 600 === 0) gameSpeed += 0.5;
+
+    if (keys.left) player.x -= player.speed;
+    if (keys.right) player.x += player.speed;
+
+    if (player.x < player.size / 2) player.x = player.size / 2;
+    if (player.x > canvas.width - player.size / 2) player.x = canvas.width - player.size / 2;
+
+    const spawnRate = Math.max(20, 60 - Math.floor(gameSpeed * 2));
+    if (frameCount % spawnRate === 0) {
+        const xPos = Math.random() * (canvas.width - player.size) + player.size / 2;
+        const randomEmoji = enemyEmojis[Math.floor(Math.random() * enemyEmojis.length)];
+        enemies.push({
+            x: xPos,
+            y: -player.size,
+            size: 40,
+            speed: gameSpeed * (0.8 + Math.random() * 0.5),
+            emoji: randomEmoji
+        });
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i];
+        e.y += e.speed;
+
+        if (e.y > canvas.height + e.size) {
+            enemies.splice(i, 1);
+            continue;
+        }
+
+        const hitZone = (player.size / 2 + e.size / 2) * 0.7;
+        const dx = player.x - e.x;
+        const dy = player.y - e.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance < hitZone) {
+            gameState = 'gameover';
+            backToWorkBtn.style.display = 'block'; // ゲームオーバー時にボタンを表示
+        }
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#555';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([20, 20]);
+    const lineOffset = (frameCount * gameSpeed) % 40;
+    ctx.lineDashOffset = -lineOffset;
+
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 3, 0);
+    ctx.lineTo(canvas.width / 3, canvas.height);
+    ctx.moveTo((canvas.width / 3) * 2, 0);
+    ctx.lineTo((canvas.width / 3) * 2, canvas.height);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '36px sans-serif';
+
+    enemies.forEach(e => {
+        ctx.fillText(e.emoji, e.x, e.y);
+    });
+
+    ctx.fillText(player.emoji, player.x, player.y);
+
+    if (gameState === 'start') {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillText('ドライブゲーム 🚗', canvas.width / 2, canvas.height / 2 - 40);
+        ctx.font = '16px sans-serif';
+        ctx.fillText('左右タップで移動', canvas.width / 2, canvas.height / 2 + 10);
+        ctx.fillText('タップしてスタート', canvas.width / 2, canvas.height / 2 + 50);
+    } else if (gameState === 'playing') {
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`SCORE: ${score}`, 10, 30);
+    } else if (gameState === 'gameover') {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 30px sans-serif';
+        ctx.fillStyle = '#ff4444';
+        ctx.fillText('CRASH!! 💥', canvas.width / 2, canvas.height / 2 - 80);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText(`SCORE: ${score}`, canvas.width / 2, canvas.height / 2 - 30);
+        ctx.font = '16px sans-serif';
+        ctx.fillText('画面タップでリトライ', canvas.width / 2, canvas.height / 2 + 10);
+    }
+}
+
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
